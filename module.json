@@ -1,0 +1,18 @@
+{
+  "id": "vionheart-assistant",
+  "title": "Vionheart Assistant",
+  "description": "GM-only Foundry VTT module and localhost service for AI-assisted world editing.",
+  "version": "0.2.0",
+  "authors": [
+    {
+      "name": "Xyril P."
+    }
+  ],
+  "compatibility": {
+    "minimum": "12",
+    "verified": "14"
+  },
+  "esmodules": [
+    "scripts/bridge.js"
+  ]
+}

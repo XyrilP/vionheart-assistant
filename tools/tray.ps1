@@ -4,9 +4,42 @@ Add-Type -AssemblyName System.Drawing
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $serverPath = Join-Path $toolsDir "server.cjs"
 $iconPath = Join-Path $toolsDir "vionheart-book.ico"
+$configDirectory = Join-Path $env:APPDATA "Vionheart Assistant"
+$configPath = Join-Path $configDirectory "config.json"
 $bridgeIcon = [System.Drawing.Icon]::new($iconPath)
-$token = if ($env:DEVIN_BRIDGE_TOKEN) { $env:DEVIN_BRIDGE_TOKEN } else { "db7f2a91-4c1e-4f0a-9b3d-2e8c5a6f1d04" }
-$port = if ($env:DEVIN_BRIDGE_PORT) { [int]$env:DEVIN_BRIDGE_PORT } else { 7331 }
+$token = if ($env:VIONHEART_ASSISTANT_TOKEN) {
+	$env:VIONHEART_ASSISTANT_TOKEN
+} elseif ($env:DEVIN_BRIDGE_TOKEN) {
+	$env:DEVIN_BRIDGE_TOKEN
+} elseif (Test-Path -LiteralPath $configPath) {
+	$config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+	$config.token
+} else {
+	New-Item -ItemType Directory -Path $configDirectory -Force | Out-Null
+	$random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+	$tokenBytes = New-Object byte[] 32
+	try {
+		$random.GetBytes($tokenBytes)
+	} finally {
+		$random.Dispose()
+	}
+	$generatedToken = [Convert]::ToBase64String($tokenBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+	$configJson = @{ token = $generatedToken } | ConvertTo-Json
+	[System.IO.File]::WriteAllText($configPath, $configJson, [System.Text.UTF8Encoding]::new($false))
+	$generatedToken
+}
+if ($token -isnot [string] -or $token.Trim().Length -lt 32) {
+	throw "The Vionheart Assistant access token must contain at least 32 characters."
+}
+$token = $token.Trim()
+$script:token = $token
+$port = if ($env:VIONHEART_ASSISTANT_PORT) {
+	[int]$env:VIONHEART_ASSISTANT_PORT
+} elseif ($env:DEVIN_BRIDGE_PORT) {
+	[int]$env:DEVIN_BRIDGE_PORT
+} else {
+	7331
+}
 
 $script:server = $null
 
@@ -42,6 +75,19 @@ $statusItem = New-Object System.Windows.Forms.ToolStripMenuItem
 $statusItem.Text = "Starting..."
 $statusItem.Enabled = $false
 $contextMenu.Items.Add($statusItem) | Out-Null
+
+$copyTokenItem = New-Object System.Windows.Forms.ToolStripMenuItem
+$copyTokenItem.Text = "Copy access token for Foundry"
+$copyTokenItem.Add_Click({
+	try {
+		[System.Windows.Forms.Clipboard]::SetText($script:token)
+		$statusItem.Text = "Access token copied"
+	} catch {
+		Write-Error "Vionheart Assistant could not copy the access token: $_"
+		$statusItem.Text = "Could not copy access token"
+	}
+}) | Out-Null
+$contextMenu.Items.Add($copyTokenItem) | Out-Null
 
 $contextMenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)) | Out-Null
 

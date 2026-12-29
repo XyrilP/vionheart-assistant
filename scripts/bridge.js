@@ -2,13 +2,32 @@
 // in world context (GM only). Pair with tools/server.cjs.
 
 const BRIDGE_URL = "http://127.0.0.1:7331";
-const BRIDGE_TOKEN = "db7f2a91-4c1e-4f0a-9b3d-2e8c5a6f1d04";
+const MODULE_ID = "vionheart-assistant";
+const TOKEN_SETTING = "accessToken";
 const CLIENT_ID = foundry.utils.randomID();
 let stopped = false;
+let bridgeToken = "";
+
+Hooks.once("init", () => {
+	game.settings.register(MODULE_ID, TOKEN_SETTING, {
+		name: "Vionheart Assistant access token",
+		hint: "Paste the token copied from the Vionheart Assistant tray icon. It is stored locally for this Foundry client.",
+		scope: "client",
+		config: true,
+		type: String,
+		default: ""
+	});
+});
 
 Hooks.once("ready", () => {
 	if (!game.user?.isGM) {
 		console.warn("Vionheart Assistant: not GM, disabled.");
+		return;
+	}
+	bridgeToken = game.settings.get(MODULE_ID, TOKEN_SETTING)?.trim() ?? "";
+	if (!bridgeToken) {
+		console.error("Vionheart Assistant: access token is not configured.");
+		ui.notifications?.warn("Vionheart Assistant: copy the access token from the tray icon and set it in Module Settings.");
 		return;
 	}
 	console.log("Vionheart Assistant: polling", BRIDGE_URL);
@@ -25,7 +44,7 @@ async function heartbeat() {
 				cache: "no-store",
 				headers: {
 					"Content-Type": "application/json",
-					"x-devin-token": BRIDGE_TOKEN
+					"x-devin-token": bridgeToken
 				},
 				body: JSON.stringify({
 					id: CLIENT_ID,
@@ -50,7 +69,7 @@ async function poll() {
 			const res = await fetch(`${BRIDGE_URL}/next`, {
 				cache: "no-store",
 				signal: controller.signal,
-				headers: { "x-devin-token": BRIDGE_TOKEN }
+				headers: { "x-devin-token": bridgeToken }
 			});
 			clearTimeout(timeout);
 			if (res.status === 200) {
@@ -62,13 +81,13 @@ async function poll() {
 						cache: "no-store",
 						headers: {
 							"Content-Type": "application/json",
-							"x-devin-token": BRIDGE_TOKEN
+							"x-devin-token": bridgeToken
 						},
 						body: JSON.stringify({ id: cmd.id, ...result })
 					}).catch(err => console.warn("Vionheart Assistant: result error -", err));
 				}
 			} else if (res.status === 401) {
-				console.error("Vionheart Assistant: server rejected the shared token.");
+				console.error("Vionheart Assistant: server rejected the access token; check the Foundry module setting.");
 				await new Promise(resolve => setTimeout(resolve, 10_000));
 			}
 		} catch (err) {

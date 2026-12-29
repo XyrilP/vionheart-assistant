@@ -11,12 +11,43 @@
 
 const http = require("http");
 const crypto = require("crypto");
-const PORT = Number(process.env.DEVIN_BRIDGE_PORT ?? 7331);
-const TOKEN = process.env.DEVIN_BRIDGE_TOKEN ?? "db7f2a91-4c1e-4f0a-9b3d-2e8c5a6f1d04";
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const PORT = Number(process.env.VIONHEART_ASSISTANT_PORT ?? process.env.DEVIN_BRIDGE_PORT ?? 7331);
 const MAX_COMMANDS = 200;
 const MAX_BODY_BYTES = 5_000_000;
 const COMMAND_HISTORY_MS = 60 * 60 * 1000;
 const HEARTBEAT_TIMEOUT_MS = 30_000;
+
+function loadToken() {
+	const environmentToken = process.env.VIONHEART_ASSISTANT_TOKEN ?? process.env.DEVIN_BRIDGE_TOKEN;
+	const configRoot = process.env.APPDATA || (process.platform === "win32"
+		? path.join(os.homedir(), "AppData", "Roaming")
+		: path.join(os.homedir(), ".config"));
+	const configPath = path.join(configRoot, "Vionheart Assistant", "config.json");
+	let token = environmentToken;
+
+	if (!token) {
+		let config;
+		try {
+			config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+		} catch (error) {
+			if (error.code === "ENOENT") {
+				throw new Error(`No access token is configured. Start the Vionheart Assistant tray app to create ${configPath}.`);
+			}
+			throw error;
+		}
+		token = config.token;
+	}
+
+	if (typeof token !== "string" || token.trim().length < 32) {
+		throw new Error("The Vionheart Assistant access token must contain at least 32 characters.");
+	}
+	return token.trim();
+}
+
+const TOKEN = loadToken();
 
 /** @type {Map<string, {id:string, code:string, status:string, enqueuedAt:number, deliveredAt?:number, result?:any}>} */
 const commands = new Map();
